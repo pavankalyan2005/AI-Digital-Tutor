@@ -62,7 +62,7 @@ async function seedCiSample() {
       const quizId = qRes.lastID;
       let generated = [];
       try {
-        generated = generateQuestionsForTopic(id, title, skill, topicName, id === "python-full" ? 10 : 5) || [];
+        generated = generateQuestionsForTopic(id, title, skill, topicId, topicName, t + 1, id === "python-full" ? 10 : 5) || [];
       } catch {}
       if (generated.length === 0) {
         generated = [{
@@ -80,7 +80,21 @@ async function seedCiSample() {
         await dbRun(
           `INSERT INTO quiz_questions (quiz_id, course_id, session_title, topic_id, topic, question, option_a, option_b, option_c, option_d, correct_option, explanation, difficulty, question_type, marks)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'mcq', 1)`,
-          [quizId, id, `Topic ${t + 1}: ${topicName}`, topicId, topicName, q.question, q.option_a, q.option_b, q.option_c || "Option C", q.option_d || "Option D", q.correct_option || "A", q.explanation || "Correct!", q.difficulty || "Medium"]
+          [
+            quizId,
+            id,
+            `Topic ${t + 1}: ${topicName}`,
+            topicId,
+            topicName,
+            q.question || `Core question on ${topicName}`,
+            q.option_a || `Correct concept for ${topicName}`,
+            q.option_b || "Incorrect approach A",
+            q.option_c || "Incorrect approach B",
+            q.option_d || "Incorrect approach C",
+            q.correct_option || "A",
+            q.explanation || "Correct!",
+            q.difficulty || "Medium"
+          ]
         );
       }
     }
