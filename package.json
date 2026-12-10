@@ -13,6 +13,7 @@
     "test:load": "cd load-tests && node run-load-test.js",
     "test:selenium": "cd selenium-tests && node tests/login-tests.js",
     "test:appium": "cd appium-tests && node tests/appium-app-tests.js",
+    "test:all": "cd test-suite && node run-all-tests.js",
     "report:vulnerability": "node scripts/generate-vulnerability-testcases.js",
     "android:open": "npx cap open android",
     "android:sync": "node scripts/update-lan-ip.mjs && npx cap sync android",

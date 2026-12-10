@@ -1,0 +1,98 @@
+name: Comprehensive E2E, API, Load & Vulnerability Test Suite
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run-comprehensive-tests:
+    name: Run 1,200 Tests (Selenium, API, Load & Security) + Excel Report
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_test_root_password
+          MYSQL_DATABASE: ai_digital_tutor
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_test_root_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Chrome & ChromeDriver for Selenium E2E
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Install root, server, and test-suite dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          cd server && npm ci --no-audit --no-fund
+          cd ../test-suite && npm ci --no-audit --no-fund
+
+      - name: Build production frontend
+        env:
+          VITE_API_BASE_URL: http://127.0.0.1:5000
+        run: npx vite build
+
+      - name: Seed MySQL schema and starter courses for CI tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USER: root
+          DB_PASSWORD: ci_test_root_password
+          DB_NAME: ai_digital_tutor
+          DB_SSL: "false"
+        run: node server/database/seed_ci_sample.js
+
+      - name: Start Express API, Vite Preview & Execute All 1,200 Tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: "3306"
+          DB_USER: root
+          DB_PASSWORD: ci_test_root_password
+          DB_NAME: ai_digital_tutor
+          DB_SSL: "false"
+          PORT: "5000"
+          FRONTEND_URL: http://127.0.0.1:4173
+          API_URL: http://127.0.0.1:5000
+          BASE_URL: http://127.0.0.1:4173
+          CI: "true"
+        run: |
+          export JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+          node server/index.js > /tmp/backend.log 2>&1 &
+          SERVER_PID=$!
+          npx vite preview --port 4173 --host 127.0.0.1 > /tmp/frontend.log 2>&1 &
+          PREVIEW_PID=$!
+          trap "kill $SERVER_PID $PREVIEW_PID 2>/dev/null || true" EXIT
+
+          node test-suite/run-all-tests.js
+
+      - name: Upload Multi-Tab Excel Test Report & Metrics Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AI-Digital-Tutor-Test-Report-1200
+          path: |
+            test-results/AI_Digital_Tutor_Test_Report.xlsx
+            test-results/test-summary.md
+            test-results/test-metrics.json
+          retention-days: 30

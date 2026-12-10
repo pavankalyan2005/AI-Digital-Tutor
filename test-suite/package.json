@@ -1,0 +1,15 @@
+{
+  "name": "ai-digital-tutor-test-suite",
+  "version": "1.0.0",
+  "description": "Comprehensive E2E Selenium (300), API Integration (300), Load & Performance (300), and Vulnerability (300) Test Suite with Multi-Tab Excel & GitHub Actions Summary",
+  "type": "module",
+  "scripts": {
+    "test": "node run-all-tests.js",
+    "test:all": "node run-all-tests.js"
+  },
+  "dependencies": {
+    "autocannon": "^8.0.0",
+    "exceljs": "^4.4.0",
+    "selenium-webdriver": "^4.46.0"
+  }
+}

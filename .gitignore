@@ -35,3 +35,4 @@ android/app/build/
 ios/App/Pods/
 *.apk
 *.code-workspace
+test-results/
