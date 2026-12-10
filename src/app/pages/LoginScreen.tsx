@@ -9,7 +9,7 @@ import { Separator } from "../components/ui/separator";
 import { Checkbox } from "../components/ui/checkbox";
 import { api } from "../utils/api";
 import { toast } from "sonner";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../hooks/useAuth";
 import { signInWithGoogle } from "../utils/firebase";
 
 export function LoginScreen() {
@@ -41,7 +41,6 @@ export function LoginScreen() {
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
-    toast.info("Opening Firebase Google Authentication...", { duration: 1500 });
     try {
       const gUser = await signInWithGoogle();
       const res = await loginWithGoogle(gUser);
@@ -52,20 +51,20 @@ export function LoginScreen() {
         navigate("/app");
       }
     } catch (err: any) {
-      console.error("Google Auth failed:", err);
-      if (err.code === "auth/popup-closed-by-user") {
-        toast.error("Google Sign-In popup was closed before completion.");
+      console.error("Google Auth error:", err);
+      if (
+        err.code === "auth/popup-closed-by-user" ||
+        err.code === "auth/cancelled-popup-request" ||
+        err.message?.includes("closed-by-user")
+      ) {
+        toast.info("Google Sign-In was cancelled. Please choose an account to sign in.");
       } else if (
         err.code === "auth/network-request-failed" ||
-        err.code === "auth/invalid-api-key" ||
         err.message?.includes("network-request-failed")
       ) {
-        toast.error(
-          "Firebase Web API Key missing or invalid in .env! Please add VITE_FIREBASE_API_KEY from Firebase Console.",
-          { duration: 5000 }
-        );
+        toast.error("Network error while connecting to Google. Please check your internet connection.");
       } else {
-        toast.error(err.message || "Firebase Google Authentication failed.");
+        toast.error(err.message || "Google Authentication failed. Please try again.");
       }
     } finally {
       setIsLoading(false);
@@ -73,14 +72,14 @@ export function LoginScreen() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-background via-background to-primary/10 flex items-center justify-center p-6">
+    <div className="min-h-screen w-full bg-gradient-to-br from-background via-background to-primary/10 flex items-center justify-center p-4 sm:p-6 safe-pt safe-pb">
       <motion.div
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
         className="w-full max-w-lg"
       >
-        <div className="bg-card/80 backdrop-blur-xl rounded-3xl border border-border/50 p-8 shadow-2xl">
+        <div className="bg-card/80 backdrop-blur-xl rounded-2xl sm:rounded-3xl border border-border/50 p-5 sm:p-8 shadow-2xl">
           {/* Header Branding */}
           <div className="flex items-center gap-3 mb-8 justify-center">
             <div className="bg-gradient-to-r from-primary to-accent p-3 rounded-2xl">

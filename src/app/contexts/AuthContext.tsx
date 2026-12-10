@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useState, useEffect, useCallback, useRef } from "react";
 import { api } from "../utils/api";
+import { signOutFromFirebase, subscribeToFirebaseAuth } from "../utils/firebase";
+import { studyTracker } from "../services/studyTracker";
 
 interface User {
   id: string | number;
@@ -22,21 +24,35 @@ interface AuthContextType {
   loading: boolean;
   login: (email: string, password: string) => Promise<any>;
   signup: (email: string, password: string) => Promise<any>;
-  loginWithGoogle: (googleUser: { email: string; displayName?: string; photoURL?: string; uid: string }) => Promise<any>;
+  loginWithGoogle: (googleUser: { email: string; displayName?: string; photoURL?: string; uid: string; idToken?: string }) => Promise<any>;
   logout: () => void;
   refreshUser: () => Promise<void>;
   setupProfile: (fullName: string, avatar: string, interests: string[]) => Promise<any>;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+const USER_CACHE_KEY = "auth_user_cache";
+const LAST_ROUTE_KEY = "last_authenticated_route";
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(() => {
+    try {
+      const token = localStorage.getItem("token");
+      const cached = localStorage.getItem(USER_CACHE_KEY);
+      if (token && cached) {
+        return JSON.parse(cached);
+      }
+    } catch {}
+    return null;
+  });
   const [loading, setLoading] = useState(true);
+  const firebaseUserRef = useRef<any>(null);
 
-  const fetchUser = async () => {
+  const fetchUser = useCallback(async () => {
     const token = localStorage.getItem("token");
     if (!token) {
+      setUser(null);
       setLoading(false);
       return;
     }
@@ -44,18 +60,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const userData = await api.auth.getMe();
       setUser(userData);
-    } catch (error) {
-      console.error("Failed to fetch user:", error);
-      localStorage.removeItem("token");
-      setUser(null);
+      try {
+        localStorage.setItem(USER_CACHE_KEY, JSON.stringify(userData));
+      } catch {}
+    } catch (error: any) {
+      const status = error?.status;
+      const msg = String(error?.message || "").toLowerCase();
+      const isExplicitAuthFailure =
+        status === 401 ||
+        status === 403 ||
+        msg.includes("401") ||
+        msg.includes("unauthorized") ||
+        msg.includes("invalid token") ||
+        msg.includes("expired") ||
+        msg.includes("user not found");
+
+      if (isExplicitAuthFailure) {
+        console.warn("Session rejected by server, clearing stored token:", error?.message);
+        localStorage.removeItem("token");
+        localStorage.removeItem(USER_CACHE_KEY);
+        localStorage.removeItem(LAST_ROUTE_KEY);
+        setUser(null);
+      } else {
+        // Keep cached session on transient network/orientation reconnects
+        console.warn("Transient fetchUser error; preserving cached session:", error?.message);
+        try {
+          const cached = localStorage.getItem(USER_CACHE_KEY);
+          if (cached) setUser(JSON.parse(cached));
+        } catch {}
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchUser();
-  }, []);
+
+    // Single Firebase Auth state listener to restore/keep Google session synchronized
+    const unsubscribe = subscribeToFirebaseAuth((fbUser) => {
+      firebaseUserRef.current = fbUser;
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [fetchUser]);
 
   const login = async (email: string, password: string) => {
     const response = await api.auth.login(email, password);
@@ -73,7 +123,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return response;
   };
 
-  const loginWithGoogle = async (googleUser: { email: string; displayName?: string; photoURL?: string; uid: string }) => {
+  const loginWithGoogle = async (googleUser: { email: string; displayName?: string; photoURL?: string; uid: string; idToken?: string }) => {
     const response = await api.auth.loginWithGoogle(googleUser);
     if (response.token) {
       await fetchUser();
@@ -82,6 +132,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    studyTracker.stopOnLogout().catch(() => {});
+    signOutFromFirebase().catch(() => {});
+    localStorage.removeItem(USER_CACHE_KEY);
+    localStorage.removeItem(LAST_ROUTE_KEY);
     api.auth.logout();
     setUser(null);
   };
@@ -103,10 +157,3 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 };
 
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
-};

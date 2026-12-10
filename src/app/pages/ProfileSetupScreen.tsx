@@ -24,19 +24,19 @@ export function ProfileSetupScreen() {
   const progress = (step / totalSteps) * 100;
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-background via-background to-primary/10 flex items-center justify-center p-6">
+    <div className="min-h-screen w-full bg-gradient-to-br from-background via-background to-primary/10 flex items-center justify-center p-4 sm:p-6">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         className="w-full max-w-2xl"
       >
-        <div className="mb-8">
-          <h2 className="text-3xl font-bold mb-2">Complete Your Profile</h2>
-          <p className="text-muted-foreground">Help us personalize your learning experience</p>
+        <div className="mb-6 sm:mb-8">
+          <h2 className="text-2xl sm:text-3xl font-bold mb-2">Complete Your Profile</h2>
+          <p className="text-sm text-muted-foreground">Help us personalize your learning experience</p>
           <Progress value={progress} className="mt-4 h-2" />
         </div>
 
-        <div className="bg-card/80 backdrop-blur-xl rounded-3xl border border-border/50 p-8 shadow-2xl">
+        <div className="bg-card/80 backdrop-blur-xl rounded-2xl sm:rounded-3xl border border-border/50 p-5 sm:p-8 shadow-2xl">
           {step === 1 && (
             <motion.div
               key="step1"

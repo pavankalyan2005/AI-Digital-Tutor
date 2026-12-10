@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { dbGet, dbRun } from "./db.js";
+import { dbGet, dbRun } from "./services/databaseService.js";
 
 async function createAdminAccount() {
   const adminEmail = process.argv[2] || "admin@aidigitaltutor.com";

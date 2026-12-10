@@ -1,27 +1,40 @@
 
 # AI Digital Tutor App
 
-This is a full-stack application for the AI Digital Tutor. The project consists of a React-based frontend and an Express-based backend with SQLite.
+This is a full-stack application for the AI Digital Tutor. The project consists of a React-based frontend and an Express-based backend with MySQL.
 
 ## Project Structure
 
 - `/src`: Frontend application (React + Vite)
-- `/server`: Backend server (Node.js + Express + SQLite)
+- `/server`: Backend server (Node.js + Express + MySQL)
 
-## Configuration
+## Local AI Configuration (Ollama)
 
-The application uses Google Gemini AI. Ensure you have a `.env` file in the root directory (and/or `server` directory) with your API key:
+The application uses **100% Local AI powered by Ollama**. No external cloud AI API keys (Gemini, OpenAI, etc.) are needed or required!
 
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-```
+### Step 1: Install Ollama
+Download and install Ollama from [https://ollama.com](https://ollama.com).
 
-## Running the App
-
-Start both frontend and backend concurrently:
+### Step 2: Download the Local AI Model
+Open your terminal (PowerShell or Command Prompt) and pull the default lightweight tutor model:
 
 ```bash
-npm run dev:all
+ollama pull llama3.2:3b
+```
+
+### Step 3: Test the Model
+Verify Ollama is running and responding:
+
+```bash
+ollama run llama3.2:3b "Hello!"
+```
+
+### Step 4: Environment Settings (Optional)
+In `server/.env`, the default configuration is pre-set:
+
+```env
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=llama3.2:3b
 ```
 
 Individual components can also be started separately:

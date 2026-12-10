@@ -1,5 +1,5 @@
 import { runJavaScriptSandbox } from "./sandbox.js";
-import { initDatabase, dbRun, dbGet, dbAll } from "./db.js";
+import { initDatabase, dbRun, dbGet, dbAll } from "./services/databaseService.js";
 import assert from "assert";
 
 async function runTests() {

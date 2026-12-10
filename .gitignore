@@ -11,10 +11,15 @@ build/
 serviceAccountKey.json
 **/serviceAccountKey.json
 
-# Database & SQLite files
+# Database & Backup files
 *.db
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.sql.bak
+backups/
 
 # Logs
 *.log
@@ -23,3 +28,10 @@ serviceAccountKey.json
 * - Copy/
 * - Copy.*
 ~$*.xlsx
+new-file.tsx
+
+# Capacitor build artifacts
+android/app/build/
+ios/App/Pods/
+*.apk
+*.code-workspace

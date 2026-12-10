@@ -9,7 +9,7 @@ import { Separator } from "../components/ui/separator";
 import { Checkbox } from "../components/ui/checkbox";
 import { api } from "../utils/api";
 import { toast } from "sonner";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../hooks/useAuth";
 import { signInWithGoogle } from "../utils/firebase";
 
 export function SignUpScreen() {
@@ -40,27 +40,26 @@ export function SignUpScreen() {
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
-    toast.info("Opening Firebase Google Authentication...", { duration: 1500 });
     try {
       const gUser = await signInWithGoogle();
       const res = await loginWithGoogle(gUser);
       toast.success(`Welcome ${res.user.full_name || 'Learner'}! Signed up via Google 🔥`);
       navigate("/app");
     } catch (err: any) {
-      console.error("Google Auth failed:", err);
-      if (err.code === "auth/popup-closed-by-user") {
-        toast.error("Google Sign-In popup was closed before completion.");
+      console.error("Google Auth error:", err);
+      if (
+        err.code === "auth/popup-closed-by-user" ||
+        err.code === "auth/cancelled-popup-request" ||
+        err.message?.includes("closed-by-user")
+      ) {
+        toast.info("Google Sign-In was cancelled. Please select an account to sign in.");
       } else if (
         err.code === "auth/network-request-failed" ||
-        err.code === "auth/invalid-api-key" ||
         err.message?.includes("network-request-failed")
       ) {
-        toast.error(
-          "Firebase Web API Key missing or invalid in .env! Please add VITE_FIREBASE_API_KEY from Firebase Console.",
-          { duration: 5000 }
-        );
+        toast.error("Network error while connecting to Google. Please check your internet connection.");
       } else {
-        toast.error(err.message || "Firebase Google Authentication failed.");
+        toast.error(err.message || "Google Authentication failed. Please try again.");
       }
     } finally {
       setIsLoading(false);

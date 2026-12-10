@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
+import { useSearchParams } from "react-router";
 import { motion, AnimatePresence } from "motion/react";
 import { 
-  Send, Mic, MicOff, Paperclip, Sparkles, Code, BookOpen, Lightbulb, 
+  Send, Mic, MicOff, Sparkles, Code, BookOpen, Lightbulb, 
   Copy, ThumbsUp, ThumbsDown, Volume2, VolumeX, Square, Radio, 
   Check, Settings, Gauge, AlertTriangle, RotateCcw,
   MessageSquare, Plus, Trash2, Clock, PanelLeft, ChevronLeft, Search, X
@@ -12,10 +13,18 @@ import { Card } from "../components/ui/card";
 import { Avatar, AvatarFallback } from "../components/ui/avatar";
 import { Badge } from "../components/ui/badge";
 import { ScrollArea } from "../components/ui/scroll-area";
+import { MarkdownRenderer } from "../components/MarkdownRenderer";
 import { api } from "../utils/api";
 import { toast } from "sonner";
 import { useSessionTracker } from "../hooks/useSessionTracker";
 import { voiceService, PlaybackRate } from "../utils/voiceService";
+
+interface MessageSource {
+  sourceId: number;
+  fileName: string;
+  similarity: string;
+  snippet: string;
+}
 
 interface Message {
   id: number;
@@ -23,6 +32,7 @@ interface Message {
   content: string;
   timestamp: Date;
   suggestions?: string[];
+  sources?: MessageSource[];
 }
 
 interface ChatSession {
@@ -30,6 +40,10 @@ interface ChatSession {
   title: string;
   timestamp: string;
   messages: Message[];
+  source?: string;
+  courseId?: string;
+  courseName?: string;
+  lessonId?: string;
 }
 
 const initialMessages: Message[] = [
@@ -110,8 +124,44 @@ const DEFAULT_SESSIONS: ChatSession[] = [
   }
 ];
 
+function formatMessageTime(ts: any): string {
+  if (!ts) return "";
+  try {
+    const d = ts instanceof Date ? ts : new Date(ts);
+    if (isNaN(d.getTime())) return typeof ts === "string" ? ts : "";
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
+function normalizeMessage(item: any, idx: number): Message {
+  const isUser = item.role === "user" || item.type === "user";
+  const rawTs = item.created_at || item.timestamp;
+  let dateObj = new Date();
+  if (rawTs instanceof Date) {
+    dateObj = rawTs;
+  } else if (rawTs) {
+    const parsed = new Date(rawTs);
+    if (!isNaN(parsed.getTime())) dateObj = parsed;
+  }
+
+  return {
+    id: item.id || idx + 1,
+    type: isUser ? "user" : "ai",
+    content: item.content || item.text || "",
+    timestamp: dateObj,
+    sources: item.sources || undefined,
+    suggestions: item.suggestions || undefined,
+    skill: item.skill || undefined
+  };
+}
+
 export function AITutorChat() {
   useSessionTracker("ai_chat");
+
+  const [searchParams] = useSearchParams();
+  const urlSessionId = searchParams.get("sessionId");
 
   // Sessions state management
   const [sessions, setSessions] = useState<ChatSession[]>(() => {
@@ -122,7 +172,7 @@ export function AITutorChat() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           return parsed.map((s: any) => ({
             ...s,
-            messages: s.messages.map((m: any) => ({
+            messages: (s.messages || []).map((m: any) => ({
               ...m,
               timestamp: new Date(m.timestamp)
             }))
@@ -139,7 +189,9 @@ export function AITutorChat() {
     return sessions[0]?.id || "session-default-1";
   });
 
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 768 : true
+  );
   const [searchQuery, setSearchQuery] = useState<string>("");
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0];
@@ -158,7 +210,7 @@ export function AITutorChat() {
     return saved ? (parseFloat(saved) as PlaybackRate) : 1.0;
   });
   const [isListening, setIsListening] = useState<boolean>(false);
-  const [isGeminiOffline, setIsGeminiOffline] = useState<boolean>(false);
+  const [isAiOnline, setIsAiOnline] = useState<boolean>(true);
 
   const isFallbackResponse = (_content: string) => false;
 
@@ -175,29 +227,49 @@ export function AITutorChat() {
   useEffect(() => {
     api.get("/api/health")
       .then((res: any) => {
-        if (res && (res.aiAvailable === true || res.openrouter === true || res.gemini === true)) {
-          setIsGeminiOffline(false);
-        } else {
-          setIsGeminiOffline(true);
-        }
+        setIsAiOnline(Boolean(res.ollama || res.aiAvailable));
       })
       .catch(() => {
-        setIsGeminiOffline(true);
+        setIsAiOnline(false);
       });
   }, []);
 
-  // Restore persistent backend chat history into active session
+  // Restore persistent backend chat history and sessions
   useEffect(() => {
-    async function loadSavedChatHistory() {
+    async function loadSessionsAndHistory() {
       try {
+        const sessRes = await api.ai.getSessions();
+        if (sessRes && Array.isArray(sessRes.sessions) && sessRes.sessions.length > 0) {
+          const loadedSessions: ChatSession[] = sessRes.sessions.map((s: any) => ({
+            id: s.id,
+            title: s.title || "Study Session",
+            timestamp: s.updated_at ? new Date(s.updated_at).toLocaleDateString() : "Recent",
+            messages: [],
+            source: s.source,
+            courseId: s.course_id,
+            courseName: s.course_name,
+            lessonId: s.lesson_id
+          }));
+          setSessions(loadedSessions);
+
+          const targetSessionId = (urlSessionId && loadedSessions.some(s => s.id === urlSessionId))
+            ? urlSessionId
+            : loadedSessions[0].id;
+
+          setActiveSessionId(targetSessionId);
+
+          const msgRes = await api.ai.getSessionMessages(targetSessionId);
+          if (msgRes && Array.isArray(msgRes.messages) && msgRes.messages.length > 0) {
+            const mapped = msgRes.messages.map(normalizeMessage);
+            setSessions(prev => prev.map(s => s.id === targetSessionId ? { ...s, messages: mapped } : s));
+          }
+          return;
+        }
+
+        // Fallback to legacy single-chat history if no multi-sessions exist yet
         const res = await api.ai.getChatHistory();
         if (res && Array.isArray(res.history) && res.history.length > 0) {
-          const loaded: Message[] = res.history.map((item: any, idx: number) => ({
-            id: idx + 1,
-            type: item.role === "user" ? "user" : "ai",
-            content: item.content,
-            timestamp: item.timestamp ? new Date(item.timestamp) : new Date(),
-          }));
+          const loaded: Message[] = res.history.map(normalizeMessage);
           
           setSessions((prev) => {
             if (prev.length === 0) return prev;
@@ -208,10 +280,17 @@ export function AITutorChat() {
         console.warn("Failed to load saved AI chat history:", err);
       }
     }
-    loadSavedChatHistory();
+    loadSessionsAndHistory();
   }, []);
 
-  const handleStartNewChat = () => {
+  // If urlSessionId changes while on page, switch to it
+  useEffect(() => {
+    if (urlSessionId && sessions.some(s => s.id === urlSessionId)) {
+      handleSelectSession(urlSessionId);
+    }
+  }, [urlSessionId]);
+
+  const handleStartNewChat = async () => {
     const newId = `session-${Date.now()}`;
     const newSession: ChatSession = {
       id: newId,
@@ -223,26 +302,53 @@ export function AITutorChat() {
     setSessions((prev) => [newSession, ...prev]);
     setActiveSessionId(newId);
     toast.success("Started a new chat session!");
+
+    try {
+      const backendSess = await api.ai.createSession("New Conversation", "General");
+      if (backendSess?.id) {
+        setSessions(prev => prev.map(s => s.id === newId ? { ...s, id: backendSess.id } : s));
+        setActiveSessionId(backendSess.id);
+      }
+    } catch (e) {
+      // Local fallback already present
+    }
   };
 
-  const handleSelectSession = (id: string) => {
+  const handleSelectSession = async (id: string) => {
     setActiveSessionId(id);
+    const target = sessions.find(s => s.id === id);
+    if (target && (!target.messages || target.messages.length === 0)) {
+      try {
+        const msgRes = await api.ai.getSessionMessages(id);
+        if (msgRes && Array.isArray(msgRes.messages) && msgRes.messages.length > 0) {
+          const mapped = msgRes.messages.map(normalizeMessage);
+          setSessions(prev => prev.map(s => s.id === id ? { ...s, messages: mapped } : s));
+        }
+      } catch (err) {
+        console.warn("Failed to load session messages:", err);
+      }
+    }
   };
 
-  const handleDeleteSession = (id: string, e?: React.MouseEvent) => {
+  const handleDeleteSession = async (id: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
     if (sessions.length <= 1) {
       toast.info("Keeping at least one conversation session.");
       return;
     }
-    setSessions((prev) => {
-      const filtered = prev.filter((s) => s.id !== id);
-      if (activeSessionId === id && filtered.length > 0) {
-        setActiveSessionId(filtered[0].id);
-      }
-      return filtered;
-    });
-    toast.success("Chat deleted from recents.");
+
+    setSessions((prev) => prev.filter((s) => s.id !== id));
+    if (activeSessionId === id) {
+      const remaining = sessions.filter((s) => s.id !== id);
+      setActiveSessionId(remaining[0]?.id || "");
+    }
+    toast.success("Conversation deleted.");
+
+    try {
+      await api.ai.deleteSession(id);
+    } catch (err) {
+      // Handled gracefully
+    }
   };
 
   const handleClearAllChats = async () => {
@@ -338,7 +444,10 @@ export function AITutorChat() {
 
   const sendMessage = async (text?: string) => {
     const messageText = text || input;
-    if (!messageText.trim()) return;
+    if (!messageText.trim()) {
+      toast.info("Please enter a question or message to start learning.");
+      return;
+    }
 
     if (isListening) {
       await handleStopListening();
@@ -378,11 +487,24 @@ export function AITutorChat() {
 
     try {
       const historyPayload = messages.map((m) => ({
-        role: m.type === "ai" ? "ai" : "user",
+        role: m.type === "ai" ? "assistant" : "user",
         content: m.content,
       }));
 
-      const res = await api.ai.chat(messageText, historyPayload);
+      const res = await api.ai.chat(
+        messageText, 
+        historyPayload, 
+        activeSession?.courseName || undefined, 
+        activeSessionId,
+        {
+          courseId: activeSession?.courseId,
+          courseName: activeSession?.courseName,
+          lessonId: activeSession?.lessonId
+        }
+      );
+
+      const returnedSessionId = res.sessionId || activeSessionId;
+      const returnedTitle = res.title;
 
       const newId = messages.length + 2;
       const aiResponse: Message = {
@@ -396,10 +518,19 @@ export function AITutorChat() {
       setSessions((prev) =>
         prev.map((s) =>
           s.id === activeSessionId
-            ? { ...s, messages: [...s.messages, aiResponse] }
+            ? { 
+                ...s, 
+                id: returnedSessionId,
+                title: returnedTitle || s.title,
+                messages: [...s.messages, aiResponse] 
+              }
             : s
         )
       );
+
+      if (returnedSessionId !== activeSessionId) {
+        setActiveSessionId(returnedSessionId);
+      }
 
       // If autoRead setting is enabled, speak newly arrived response
       if (autoRead) {
@@ -408,7 +539,24 @@ export function AITutorChat() {
         }, 400);
       }
     } catch (err: any) {
-      toast.error(err.message || "Failed to get AI Tutor response.");
+      const errorText = err.message || "Local AI is unavailable. Please start Ollama and try again.";
+      toast.error(errorText);
+
+      const errorId = messages.length + 2;
+      const errorResponse: Message = {
+        id: errorId,
+        type: "ai",
+        content: `⚠️ **${errorText}**\n\n*Make sure Ollama is running locally with the target model:* \`ollama run llama3.2:3b\``,
+        timestamp: new Date(),
+      };
+
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === activeSessionId
+            ? { ...s, messages: [...s.messages, errorResponse] }
+            : s
+        )
+      );
     } finally {
       setIsTyping(false);
     }
@@ -448,17 +596,23 @@ export function AITutorChat() {
   );
 
   return (
-    <div className="h-[calc(100vh-4rem)] flex bg-gradient-to-br from-background via-background to-primary/5 overflow-hidden">
+    <div className="relative h-[calc(100vh-8.25rem)] lg:h-[calc(100vh-4rem)] flex bg-gradient-to-br from-background via-background to-primary/5 overflow-hidden">
+      {/* Mobile Sidebar Backdrop */}
+      {isSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-30 md:hidden backdrop-blur-sm"
+          onClick={() => setIsSidebarOpen(false)}
+        />
+      )}
+
       {/* Recents Left Sidebar */}
-      <AnimatePresence initial={false}>
-        {isSidebarOpen && (
-          <motion.div
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 280, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: 0.25, ease: "easeInOut" }}
-            className="border-r border-border/50 bg-card/60 backdrop-blur-xl flex flex-col shrink-0 h-full overflow-hidden shadow-lg z-10"
-          >
+      <aside
+        className={`fixed md:static inset-y-0 left-0 z-40 md:z-10 shrink-0 h-full border-r border-border/50 bg-card/95 md:bg-card/60 backdrop-blur-xl flex flex-col overflow-hidden shadow-xl md:shadow-lg transition-all duration-200 ${
+          isSidebarOpen
+            ? "translate-x-0 w-[270px] sm:w-[280px] md:w-[250px] lg:w-[280px]"
+            : "-translate-x-full md:translate-x-0 md:w-0 md:border-r-0"
+        }`}
+      >
             {/* Sidebar Header */}
             <div className="p-4 border-b border-border/50 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -547,13 +701,21 @@ export function AITutorChat() {
                       >
                         <div className="flex items-center gap-2.5 min-w-0 pr-2">
                           <MessageSquare className={`h-4 w-4 shrink-0 transition-colors ${isActive ? "text-primary fill-primary/20" : "text-muted-foreground group-hover:text-foreground"}`} />
-                          <div className="flex flex-col truncate">
+                          <div className="flex flex-col truncate min-w-0">
                             <span className="truncate leading-tight font-medium text-foreground/90 group-hover:text-foreground">
                               {session.title}
                             </span>
-                            <span className="text-[10px] text-muted-foreground/70 font-normal">
-                              {session.timestamp}
-                            </span>
+                            <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+                              {session.courseName && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium flex items-center gap-1 shrink-0 truncate max-w-[130px]" title={`Course: ${session.courseName}`}>
+                                  <BookOpen className="h-2.5 w-2.5 shrink-0" />
+                                  <span className="truncate">Course: {session.courseName}</span>
+                                </span>
+                              )}
+                              <span className="text-[10px] text-muted-foreground/70 font-normal truncate">
+                                {session.timestamp}
+                              </span>
+                            </div>
                           </div>
                         </div>
 
@@ -585,15 +747,13 @@ export function AITutorChat() {
                 Clear All Recents
               </Button>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </aside>
 
       {/* Main Chat Content */}
       <div className="flex-1 flex flex-col min-w-0 h-full">
         {/* Header */}
         <div className="border-b border-border/50 bg-card/80 backdrop-blur-xl px-4 sm:px-6 py-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1 overflow-hidden">
             {!isSidebarOpen && (
               <Button
                 size="icon"
@@ -613,19 +773,31 @@ export function AITutorChat() {
               </div>
             </div>
 
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1 overflow-hidden">
               <h2 className="text-base sm:text-lg font-bold truncate">
                 {activeSession?.title || "AI Digital Tutor"}
               </h2>
-              <div className="flex items-center gap-2">
-                <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-xs text-muted-foreground truncate">Voice Enabled • AI Mentor</span>
+              <div className="flex items-center gap-2 min-w-0 overflow-hidden">
+                <div className={`h-2 w-2 rounded-full shrink-0 ${isAiOnline ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
+                <span className="text-xs text-muted-foreground shrink-0">
+                  {isAiOnline ? "Active" : "Offline"}
+                </span>
+                {activeSession?.courseName && (
+                  <>
+                    <span className="text-muted-foreground/40 shrink-0">•</span>
+                    <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-primary/30 text-primary bg-primary/5 flex items-center gap-1 font-medium min-w-0 max-w-[140px] sm:max-w-[220px]">
+                      <BookOpen className="h-2.5 w-2.5 shrink-0" />
+                      <span className="truncate">Course: {activeSession.courseName}</span>
+                    </Badge>
+                  </>
+                )}
               </div>
             </div>
           </div>
 
           {/* Voice & History Controls Bar */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+
             <Button
               size="sm"
               variant="outline"
@@ -689,18 +861,7 @@ export function AITutorChat() {
           </div>
         </div>
 
-        {/* Offline Warning Banner */}
-        {isGeminiOffline && (
-          <div className="bg-amber-500/15 border-b border-amber-500/30 px-6 py-2.5 flex items-center justify-between text-xs text-amber-500 font-semibold shadow-inner">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-500 animate-pulse shrink-0" />
-              <span>AI is in offline mode — check backend Gemini API key</span>
-            </div>
-            <Badge variant="outline" className="border-amber-500/40 text-amber-500 text-[10px] bg-amber-500/10">
-              Offline Mode
-            </Badge>
-          </div>
-        )}
+
 
         {/* Chat Messages Container */}
         <div className="flex-1 overflow-y-auto min-h-0 p-4 sm:p-6 scroll-smooth">
@@ -740,11 +901,17 @@ export function AITutorChat() {
                               <AlertTriangle className="h-3.5 w-3.5 fill-current text-amber-500" />
                               Offline Fallback Response
                             </Badge>
-                            <span className="text-[11px] text-amber-500/80 font-medium">Live Gemini API unavailable</span>
+                            <span className="text-[11px] text-amber-500/80 font-medium">Offline Mode</span>
                           </div>
                         )}
 
-                        <div className="whitespace-pre-wrap leading-relaxed text-sm sm:text-base">{message.content}</div>
+                        {message.type === "ai" ? (
+                          <MarkdownRenderer content={message.content} />
+                        ) : (
+                          <div className="whitespace-pre-wrap leading-relaxed text-sm sm:text-base">{message.content}</div>
+                        )}
+
+
 
                         {message.type === "ai" && (
                           <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-border/50">
@@ -844,7 +1011,7 @@ export function AITutorChat() {
                       )}
 
                       <span className="text-[10px] text-muted-foreground mt-1.5 block">
-                        {message.timestamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        {formatMessageTime(message.timestamp)}
                       </span>
                     </div>
                   </motion.div>
@@ -871,7 +1038,7 @@ export function AITutorChat() {
                       <div className="h-2 w-2 rounded-full bg-primary animate-bounce" style={{ animationDelay: "150ms" }} />
                       <div className="h-2 w-2 rounded-full bg-primary animate-bounce" style={{ animationDelay: "300ms" }} />
                     </div>
-                    <span>AI Mentor is thinking...</span>
+                    <span>AI Digital Tutor is thinking...</span>
                   </div>
                 </Card>
               </motion.div>
@@ -882,7 +1049,7 @@ export function AITutorChat() {
         </div>
 
         {/* Quick Actions */}
-        <div className="px-4 sm:px-6 py-2 border-t border-border/50 bg-card/50 backdrop-blur">
+        <div className="px-4 sm:px-6 py-2 border-t border-border/40 bg-card/40 backdrop-blur">
           <div className="max-w-4xl mx-auto flex gap-2 overflow-x-auto pb-1">
             <Badge 
               variant="outline" 
@@ -943,10 +1110,6 @@ export function AITutorChat() {
               }}
               className="flex gap-2 sm:gap-3"
             >
-              <Button type="button" size="icon" variant="outline" className="rounded-2xl cursor-pointer shrink-0" aria-label="Attach file">
-                <Paperclip className="h-5 w-5" />
-              </Button>
-
               <Input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}

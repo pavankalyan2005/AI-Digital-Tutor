@@ -1,55 +1,42 @@
-import { useEffect, useRef } from "react";
-import { api } from "../utils/api";
+import { useEffect, useId, useCallback } from "react";
+import { studyTracker } from "../services/studyTracker";
 
-export function useSessionTracker(feature: string, referenceId?: string | number) {
-  const sessionIdRef = useRef<number | null>(null);
+export function useSessionTracker(feature: string = "general", referenceId?: string | number) {
+  const hookId = useId();
 
   useEffect(() => {
-    let active = true;
+    const token = typeof localStorage !== "undefined" ? localStorage.getItem("token") : null;
+    if (!token) return;
 
-    async function startSession() {
-      try {
-        const res = await api.sessions.start(feature, referenceId);
-        if (active) {
-          sessionIdRef.current = res.sessionId;
-        }
-      } catch (err) {
-        console.error("Failed to start session:", err);
-      }
-    }
+    const isShell = feature === "app_usage" || feature === "general";
+    const isCourse = feature === "course" || feature === "course_lesson" || feature === "course-modules";
 
-    async function endSession() {
-      if (sessionIdRef.current) {
-        const id = sessionIdRef.current;
-        sessionIdRef.current = null;
-        try {
-          // Use fetch directly with keepalive for better reliability during unload
-          // However, our api helper doesn't support keepalive yet, so we'll just call it
-          await api.sessions.end(id);
-        } catch (err) {
-          console.error("Failed to end session:", err);
-        }
-      }
-    }
-
-    startSession();
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        endSession();
-      } else if (document.visibilityState === "visible") {
-        startSession();
-      }
-    };
-
-    window.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("beforeunload", endSession);
+    studyTracker.registerActivity({
+      id: `hook-${hookId}`,
+      activityType: feature,
+      courseId: isCourse && referenceId ? String(referenceId) : null,
+      lessonId: feature === "lesson" && referenceId ? String(referenceId) : null,
+      referenceId: referenceId ?? null,
+      priority: isShell ? 1 : 2
+    });
 
     return () => {
-      active = false;
-      window.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("beforeunload", endSession);
-      endSession();
+      studyTracker.unregisterActivity(`hook-${hookId}`);
     };
-  }, [feature, referenceId]);
+  }, [hookId, feature, referenceId]);
+
+  const trackAction = useCallback((actionName?: string, meta?: { courseId?: string | null; lessonId?: string | null }) => {
+    studyTracker.recordEngagement(actionName || feature, meta);
+  }, [feature]);
+
+  const trackPageVisit = useCallback((pageName?: string) => {
+    studyTracker.recordEngagement(pageName || feature);
+  }, [feature]);
+
+  return {
+    trackAction,
+    trackPageVisit,
+    sessionId: null,
+    sessionData: null as { focusTime?: number; tasksCompleted?: number; qualityScore?: number } | null
+  };
 }

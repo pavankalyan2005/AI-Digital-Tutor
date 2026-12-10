@@ -1,4 +1,4 @@
-import { dbRun, dbGet } from "./db.js";
+import { dbRun, dbGet, dbAll } from "./services/databaseService.js";
 
 /**
  * Fallback chain for code execution.
@@ -176,12 +176,23 @@ export async function validateSubmission(userId, challengeId, code, language) {
   const challenge = await dbGet("SELECT * FROM coding_challenges WHERE id = ?", [challengeId]);
   if (!challenge) throw new Error("Challenge not found.");
 
-  const testCases = JSON.parse(challenge.test_cases || "[]");
+  let testCases = [];
+  if (challenge.test_cases) {
+    try { testCases = JSON.parse(challenge.test_cases); } catch {}
+  }
+  if (!Array.isArray(testCases) || testCases.length === 0) {
+    const tcRows = await dbAll("SELECT * FROM challenge_test_cases WHERE challenge_id = ? ORDER BY id ASC", [challengeId]);
+    testCases = tcRows.map((tc) => ({
+      input: tc.input ? String(tc.input).split("\n") : [],
+      expected: tc.expected_output
+    }));
+  }
   let passedCount = 0;
   const results = [];
 
   for (const testCase of testCases) {
-    const execResult = await executeCode(language, code, testCase.input.join("\n"));
+    const inputList = Array.isArray(testCase.input) ? testCase.input : (testCase.input ? [String(testCase.input)] : []);
+    const execResult = await executeCode(language, code, inputList.join("\n"));
 
     const actual = execResult.stdout.trim();
     const expected = String(testCase.expected).trim();
@@ -190,7 +201,7 @@ export async function validateSubmission(userId, challengeId, code, language) {
     if (passed) passedCount++;
 
     results.push({
-      input: testCase.input,
+      input: inputList,
       expected: expected,
       actual: actual,
       passed,
@@ -202,8 +213,8 @@ export async function validateSubmission(userId, challengeId, code, language) {
   const status = success ? "Success" : "Failed";
 
   await dbRun(
-    "INSERT INTO user_submissions (user_id, challenge_id, status, user_code) VALUES (?, ?, ?, ?)",
-    [userId, challengeId, status, code]
+    "INSERT INTO user_submissions (user_id, challenge_id, code, user_code, language, status, passed_tests, total_tests, submitted_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())",
+    [userId, challengeId, code, code, language, status, passedCount, testCases.length]
   );
 
   if (success) {

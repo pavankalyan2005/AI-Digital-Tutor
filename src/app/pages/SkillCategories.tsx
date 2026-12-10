@@ -30,39 +30,59 @@ const FALLBACK_COURSES: Course[] = [
     description: "Master Python programming from scratch with hands-on projects, object-oriented concepts, and data structures.",
     category: "Programming",
     difficulty: "Beginner",
-    image_url: "https://images.unsplash.com/photo-1526379095098-d400fd0bf935",
-    duration: "4h 30m",
+    image_url: "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5",
+    duration: "4h 26m",
     modules_count: 12
   },
   {
-    id: "react-mastery",
+    id: "react-full",
     title: "React.js Modern Web Architecture",
     description: "Build high-performance web applications with React 19, JSX, state management, hooks, and client-side routing.",
     category: "Web Development",
     difficulty: "Intermediate",
-    image_url: "https://images.unsplash.com/photo-1633356122544-f134324a6cee",
-    duration: "6h 15m",
+    image_url: "https://images.unsplash.com/photo-1633356122102-3fe601e05bd2",
+    duration: "11h 53m",
     modules_count: 16
   },
   {
-    id: "ai-ml-fundamentals",
+    id: "ml-for-everyone",
     title: "Machine Learning & AI Engineering Essentials",
     description: "Learn Python data analysis, NumPy, Pandas, Scikit-Learn regression, classification, and neural network basics.",
-    category: "AI & Data Science",
+    category: "AI & Machine Learning",
     difficulty: "Intermediate",
-    image_url: "https://images.unsplash.com/photo-1555949963-ff9fe0c870eb",
-    duration: "8h 45m",
+    image_url: "https://images.unsplash.com/photo-1527474305487-b87b222841cc",
+    duration: "3h 52m",
     modules_count: 20
   },
   {
-    id: "dsa-interview-prep",
-    title: "Data Structures & Algorithms Mastery",
+    id: "cpp-full",
+    title: "C++ Programming & Data Structures Mastery",
     description: "Crack technical coding interviews with arrays, linked lists, trees, graphs, dynamic programming and LeetCode problems.",
-    category: "Computer Science",
+    category: "Programming",
     difficulty: "Advanced",
-    image_url: "https://images.unsplash.com/photo-1516116211223-4c71414a34b7",
-    duration: "10h 00m",
+    image_url: "https://images.unsplash.com/photo-1515879218367-8466d910aaa4",
+    duration: "5h 58m",
     modules_count: 24
+  },
+  {
+    id: "java-full",
+    title: "Java – Full Course for Beginners",
+    description: "Learn Java fundamentals, object-oriented programming, classes, methods, and backend application development.",
+    category: "Programming",
+    difficulty: "Beginner",
+    image_url: "https://images.unsplash.com/photo-1517694712202-14dd9538aa97",
+    duration: "9h 32m",
+    modules_count: 15
+  },
+  {
+    id: "html-css-full",
+    title: "HTML & CSS – Full Responsive Web Course",
+    description: "Build modern, beautiful, mobile-first responsive websites using HTML5, CSS3, Flexbox, and CSS Grid.",
+    category: "Web Development",
+    difficulty: "Beginner",
+    image_url: "https://images.unsplash.com/photo-1547658719-da2b51169166",
+    duration: "11h 37m",
+    modules_count: 14
   }
 ];
 
@@ -83,19 +103,28 @@ export function SkillCategories() {
     async function loadData() {
       setIsLoading(true);
       try {
+        const hasFilters = Boolean(search || selectedCategory || selectedDifficulty || selectedPrice || selectedLanguage);
         const coursesData = await api.courses.getAll({
-            search: search || undefined,
-            category: selectedCategory || undefined,
-            difficulty: selectedDifficulty || undefined,
-            price_type: selectedPrice || undefined,
-            language: selectedLanguage || undefined
-          });
-        if (Array.isArray(coursesData) && coursesData.length > 0) {
-          setCourses(coursesData);
+          search: search || undefined,
+          category: selectedCategory || undefined,
+          difficulty: selectedDifficulty || undefined,
+          price_type: selectedPrice || undefined,
+          language: selectedLanguage || undefined
+        });
+
+        if (Array.isArray(coursesData)) {
+          if (coursesData.length > 0) {
+            setCourses(coursesData);
+          } else if (hasFilters) {
+            setCourses([]);
+          } else {
+            setCourses(FALLBACK_COURSES);
+          }
         } else {
           setCourses(FALLBACK_COURSES);
         }
       } catch (err: any) {
+        console.warn("Error fetching courses, using fallbacks:", err);
         setCourses(FALLBACK_COURSES);
       } finally {
         setIsLoading(false);
@@ -117,12 +146,12 @@ export function SkillCategories() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-8 min-h-screen">
+    <div className="p-3 sm:p-5 lg:p-6 max-w-7xl mx-auto space-y-5 sm:space-y-8 min-h-full">
       {/* Dynamic Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-border/40 pb-6">
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-border/40 pb-4 sm:pb-6">
         <div>
-          <h1 className="text-3xl font-black bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent flex items-center gap-2">
-            <Sparkles className="h-8 w-8 text-primary animate-pulse" />
+          <h1 className="text-2xl sm:text-3xl font-black bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent flex items-center gap-2">
+            <Sparkles className="h-6 w-6 sm:h-8 sm:w-8 text-primary animate-pulse shrink-0" />
             AI Digital Skills Hub
           </h1>
           <p className="text-muted-foreground text-sm">
@@ -174,7 +203,7 @@ export function SkillCategories() {
               exit={{ opacity: 0, height: 0 }}
               className="overflow-hidden"
             >
-              <Card className="border-border/50 bg-card/85 backdrop-blur p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-4 gap-4">
+              <Card className="border-border/50 bg-card/85 backdrop-blur p-4 rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                 {/* Category Dropdown */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Category</label>
@@ -329,9 +358,6 @@ export function SkillCategories() {
                         <div className="flex gap-2">
                           <Badge variant="secondary" className="text-[10px] py-0.5 rounded-lg">
                             {course.difficulty}
-                          </Badge>
-                          <Badge variant="outline" className="text-[10px] py-0.5 rounded-lg border-emerald-500/20 text-emerald-500 bg-emerald-500/5">
-                            API Ready
                           </Badge>
                         </div>
 

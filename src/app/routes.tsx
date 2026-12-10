@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { RootLayout } from "./layouts/RootLayout";
 import { DashboardLayout } from "./layouts/DashboardLayout";
 import { ProtectedRoute } from "./components/ProtectedRoute";
@@ -42,7 +42,6 @@ import { DiscussionForum } from "./pages/DiscussionForum";
 import { MentorBooking } from "./pages/MentorBooking";
 import { LiveClasses } from "./pages/LiveClasses";
 import { CalendarPlanner } from "./pages/CalendarPlanner";
-import { GoalTracking } from "./pages/GoalTracking";
 import { ProductivityInsights } from "./pages/ProductivityInsights";
 import { FocusMode } from "./pages/FocusMode";
 import { NotificationCenter } from "./pages/NotificationCenter";
@@ -50,6 +49,7 @@ import { ThemeSettings } from "./pages/ThemeSettings";
 import { PremiumPlans } from "./pages/PremiumPlans";
 import { AIMotivationCoach } from "./pages/AIMotivationCoach";
 import { RevisionPlanner } from "./pages/RevisionPlanner";
+import { CertificationScreen } from "./pages/CertificationScreen";
 import { NotFound } from "./pages/NotFound";
 import AdminConsole from "./pages/AdminConsole";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -65,6 +65,7 @@ export const router = createBrowserRouter([
       { path: "login", Component: LoginScreen },
       { path: "signup", Component: SignUpScreen },
       { path: "forgot-password", Component: ForgotPasswordScreen },
+      { path: "dashboard", element: <Navigate to="/app" replace /> },
       {
         element: <ProtectedRoute />,
         children: [
@@ -75,11 +76,14 @@ export const router = createBrowserRouter([
             Component: DashboardLayout,
             children: [
               { index: true, Component: DashboardScreen },
+              { path: "dashboard", Component: DashboardScreen },
               { path: "ai-tutor", Component: AITutorChat },
+              { path: "tutor", Component: AITutorChat },
               { path: "voice-assistant", Component: VoiceAssistant },
               { path: "skills", Component: SkillCategories },
               { path: "course/:id", Component: CourseDetails },
-              { path: "roadmap/:skill", Component: LearningRoadmap },
+              { path: "roadmap/:skill", element: <Navigate to="/app" replace /> },
+              { path: "roadmap", element: <Navigate to="/app" replace /> },
               { path: "modules/:courseId", Component: CourseModules },
               { path: "learn/:moduleId", Component: VideoLearning },
               { path: "notes", Component: AINotesGenerator },
@@ -101,7 +105,7 @@ export const router = createBrowserRouter([
               { path: "mentors", Component: MentorBooking },
               { path: "live", Component: LiveClasses },
               { path: "calendar", Component: CalendarPlanner },
-              { path: "goals", Component: GoalTracking },
+              { path: "goals", element: <Navigate to="/app" replace /> },
               { path: "productivity", Component: ProductivityInsights },
               { path: "focus", Component: FocusMode },
               { path: "notifications", Component: NotificationCenter },
@@ -109,6 +113,9 @@ export const router = createBrowserRouter([
               { path: "premium", Component: PremiumPlans },
               { path: "motivation", Component: AIMotivationCoach },
               { path: "revision", Component: RevisionPlanner },
+              { path: "community", Component: CommunityFeed },
+              { path: "certifications", Component: CertificationScreen },
+              { path: "badges", Component: AchievementBadges },
               {
                 element: <RequireAdmin />,
                 children: [

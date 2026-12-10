@@ -4,17 +4,18 @@ import { motion } from "motion/react";
 import { Sparkles, Brain, Rocket, WifiOff } from "lucide-react";
 import { api } from "../utils/api";
 import { toast } from "sonner";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../hooks/useAuth";
 
 export function SplashScreen() {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [attemptedUrl, setAttemptedUrl] = useState<string>("");
   const [retrying, setRetrying] = useState<boolean>(false);
   const [attemptCount, setAttemptCount] = useState<number>(0);
   const [customIp, setCustomIp] = useState<string>(api.BASE_URL);
   const [retryTrigger, setRetryTrigger] = useState<number>(0);
+  const [backendReady, setBackendReady] = useState<boolean>(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -35,10 +36,7 @@ export function SplashScreen() {
           console.log("SplashScreen: API is UP!", health);
 
           if (!isMounted) return;
-          setTimeout(() => {
-            logout();
-            navigate("/login");
-          }, 100);
+          setBackendReady(true);
           return;
         } catch (err: any) {
           lastErr = err;
@@ -63,7 +61,32 @@ export function SplashScreen() {
     return () => {
       isMounted = false;
     };
-  }, [navigate, logout, retryTrigger]);
+  }, [retryTrigger]);
+
+  // Once backend health check succeeds AND auth session check settles, restore session or go to /login
+  useEffect(() => {
+    if (!backendReady || authLoading) return;
+
+    const timer = setTimeout(() => {
+      const hasToken = typeof localStorage !== "undefined" && Boolean(localStorage.getItem("token"));
+      if (user && hasToken) {
+        const savedRoute = localStorage.getItem("last_authenticated_route");
+        if (savedRoute && savedRoute.startsWith("/app")) {
+          navigate(savedRoute, { replace: true });
+        } else if ((user as any).role === "admin") {
+          navigate("/app/admin", { replace: true });
+        } else if (user.onboarding_completed) {
+          navigate("/app", { replace: true });
+        } else {
+          navigate("/profile-setup", { replace: true });
+        }
+      } else {
+        navigate("/login", { replace: true });
+      }
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [backendReady, authLoading, user, navigate]);
 
   const handleRetryWithIp = () => {
     if (customIp) {
@@ -151,7 +174,7 @@ export function SplashScreen() {
               
               <div className="mb-4">
                 <label className="text-[11px] font-semibold text-primary-foreground/80 block mb-1">
-                  Server API Base URL (PC IP):
+                  Server Base URL (PC IP):
                 </label>
                 <input
                   type="text"

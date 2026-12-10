@@ -1,5 +1,5 @@
 import { Outlet, Link, useLocation, useNavigate } from "react-router";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   Home,
   BookOpen,
@@ -10,6 +10,7 @@ import {
   Target,
   Users,
   Award,
+  Trophy,
   Briefcase,
   Settings,
   Menu,
@@ -25,11 +26,13 @@ import {
 import { Button } from "../components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
 import { Badge } from "../components/ui/badge";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../hooks/useAuth";
+import { useSessionTracker } from "../hooks/useSessionTracker";
 
 const navItems = [
   { path: "/app", icon: Home, label: "Home" },
   { path: "/app/skills", icon: BookOpen, label: "Learn" },
+  { path: "/app/quiz", icon: Trophy, label: "Quizzes" },
   { path: "/app/ai-tutor", icon: Bot, label: "AI Tutor" },
   { path: "/app/progress", icon: TrendingUp, label: "Progress" },
 ];
@@ -37,19 +40,30 @@ const navItems = [
 const sidebarItems = [
   { path: "/app", icon: Home, label: "Dashboard" },
   { path: "/app/skills", icon: BookOpen, label: "Courses" },
-  { path: "/app/roadmap/ai", icon: Target, label: "Roadmaps" },
+  { path: "/app/quiz", icon: Trophy, label: "Quizzes" },
   { path: "/app/projects", icon: Code, label: "Projects" },
   { path: "/app/ai-tutor", icon: Brain, label: "AI Mentor" },
-  { path: "/app/goals", icon: Target, label: "Goals" },
   { path: "/app/admin", icon: ShieldCheck, label: "Admin Panel" },
   { path: "/app/settings", icon: Settings, label: "Settings" },
 ];
 
 export function DashboardLayout() {
+  // Global real-time app usage session tracker
+  useSessionTracker("app_usage");
+
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const { user, logout } = useAuth();
+
+  // Persist current authenticated route across orientation/activity lifecycle or app reopen
+  useEffect(() => {
+    if (location.pathname.startsWith("/app")) {
+      try {
+        localStorage.setItem("last_authenticated_route", `${location.pathname}${location.search}`);
+      } catch {}
+    }
+  }, [location.pathname, location.search]);
 
   const handleLogout = () => {
     logout();
@@ -73,7 +87,7 @@ export function DashboardLayout() {
       {/* Sidebar */}
       <aside
         className={`
-          fixed lg:static inset-y-0 left-0 z-50 w-64
+          fixed lg:static inset-y-0 left-0 z-50 w-64 lg:w-56 xl:w-64
           transform transition-transform duration-300 ease-in-out
           ${sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
           border-r border-border/50 backdrop-blur-xl
@@ -161,24 +175,24 @@ export function DashboardLayout() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Bar */}
-        <header className="h-16 border-b border-border/50 bg-card/80 backdrop-blur-xl px-4 lg:px-6 flex items-center justify-between sticky top-0 z-30">
-          <div className="flex items-center gap-4">
+        <header className="h-14 sm:h-16 border-b border-border/50 bg-card/80 backdrop-blur-xl px-3 sm:px-4 lg:px-6 flex items-center justify-between sticky top-0 z-30 shrink-0 safe-pt">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <Button
               variant="ghost"
               size="icon"
-              className="lg:hidden"
+              className="lg:hidden shrink-0 h-10 w-10"
               onClick={() => setSidebarOpen(!sidebarOpen)}
             >
               {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </Button>
 
-            <div className="hidden md:block">
-              <h2 className="font-semibold text-foreground">Welcome back, {userName.split(" ")[0]}! 👋</h2>
-              <p className="text-sm text-muted-foreground">Continue your learning journey</p>
+            <div className="hidden sm:block min-w-0">
+              <h2 className="font-semibold text-sm sm:text-base text-foreground truncate">Welcome back, {userName.split(" ")[0]}! 👋</h2>
+              <p className="text-xs sm:text-sm text-muted-foreground truncate">Continue your learning journey</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <Link to="/app/notifications">
               <Button variant="ghost" size="icon" className="relative">
                 <Bell className="h-5 w-5" />
@@ -210,13 +224,13 @@ export function DashboardLayout() {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden min-h-0">
           <Outlet />
         </main>
 
         {/* Mobile Bottom Navigation */}
-        <nav className="lg:hidden border-t border-border/50 bg-card/95 backdrop-blur-xl">
-          <div className="flex items-center justify-around px-4 py-3">
+        <nav className="lg:hidden border-t border-border/50 bg-card/95 backdrop-blur-xl shrink-0 safe-pb">
+          <div className="flex items-center justify-around px-2 sm:px-4 py-2 sm:py-2.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = location.pathname === item.path;

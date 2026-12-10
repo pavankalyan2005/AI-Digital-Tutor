@@ -1,4 +1,4 @@
-import { dbRun, dbAll } from "./db.js";
+import { dbRun, dbAll } from "./services/databaseService.js";
 
 async function setAdmin() {
   const targetEmail = process.argv[2] || "pavan@gmail.com";

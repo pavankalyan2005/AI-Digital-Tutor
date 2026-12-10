@@ -7,8 +7,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../co
 import { Badge } from "../components/ui/badge";
 import { Progress } from "../components/ui/progress";
 import { api } from "../utils/api";
+import { extractVideoId } from "../utils/youtube";
 import { toast } from "sonner";
 import { useSessionTracker } from "../hooks/useSessionTracker";
+import { studyTracker } from "../services/studyTracker";
+import { YouTubeCoursePlayer } from "../components/YouTubeCoursePlayer";
 
 interface ModuleData {
   id: string;
@@ -19,6 +22,7 @@ interface ModuleData {
   video_duration: string;
   completed: number;
   watchedDuration?: number;
+  lastPosition?: number;
 }
 
 declare global {
@@ -42,7 +46,6 @@ export function VideoLearning() {
   const [showResumeBadge, setShowResumeBadge] = useState(false);
 
   const playerRef = useRef<any>(null);
-  const iframeContainerRef = useRef<HTMLDivElement>(null);
   const intervalRef = useRef<any>(null);
 
   useEffect(() => {
@@ -52,9 +55,14 @@ export function VideoLearning() {
       try {
         const data = await api.courses.getModuleById(moduleId);
         setModuleData(data);
-        const startSec = data.watchedDuration || 0;
+        const localPos = localStorage.getItem(`video_timestamp_${moduleId}`);
+        const startSec = Math.max(
+          Number(localPos) || 0,
+          Number(data.lastPosition) || 0,
+          Number(data.watchedDuration) || 0
+        );
         setWatchedSec(startSec);
-        if (startSec > 5) {
+        if (startSec > 2) {
           setShowResumeBadge(true);
         }
       } catch (err: any) {
@@ -66,93 +74,34 @@ export function VideoLearning() {
     loadModuleDetails();
   }, [moduleId]);
 
-  // Load YouTube IFrame API and initialize player
-  useEffect(() => {
-    if (!moduleData || !iframeContainerRef.current) return;
-
-    const extractVideoId = (url: string) => {
-      if (!url) return "";
-      const match = url.match(/(?:embed\/|v=|v\/|vi\/|youtu\.be\/|\/v\/|embed\?v=|\?v=)([^#&?]*)/);
-      return (match && match[1]?.length === 11) ? match[1] : url.split('/').pop()?.split('?')[0] || "";
-    };
-
-    const videoId = extractVideoId(moduleData.video_url);
-    if (!videoId) return;
-
-    const saveCurrentProgress = async (currentTime: number, duration: number) => {
-      if (!moduleId || currentTime <= 0) return;
-      try {
-        const isDone = duration > 0 && currentTime / duration >= 0.9;
-        await api.courses.updateProgress(moduleId, isDone, Math.floor(currentTime), Math.floor(duration));
-      } catch (e) {
-        console.warn("Failed to auto-save video progress:", e);
-      }
-    };
-
-    const initPlayer = () => {
-      if (!iframeContainerRef.current || playerRef.current) return;
-
-      playerRef.current = new window.YT.Player(iframeContainerRef.current, {
-        videoId: videoId,
-        playerVars: {
-          autoplay: 0,
-          modestbranding: 1,
-          rel: 0,
-          enablejsapi: 1
-        },
-        events: {
-          onReady: (event: any) => {
-            const startPos = moduleData.watchedDuration || 0;
-            if (startPos > 5) {
-              event.target.seekTo(startPos, true);
-              setInitialSeekDone(true);
-            }
-          },
-          onStateChange: (event: any) => {
-            // YT.PlayerState.PLAYING = 1
-            if (event.data === 1) {
-              if (intervalRef.current) clearInterval(intervalRef.current);
-              intervalRef.current = setInterval(() => {
-                if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
-                  const curr = playerRef.current.getCurrentTime() || 0;
-                  const dur = playerRef.current.getDuration() || 0;
-                  setWatchedSec(Math.floor(curr));
-                  saveCurrentProgress(curr, dur);
-                }
-              }, 5000);
-            } else {
-              if (intervalRef.current) {
-                clearInterval(intervalRef.current);
-                intervalRef.current = null;
-              }
-              if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
-                const curr = playerRef.current.getCurrentTime() || 0;
-                const dur = playerRef.current.getDuration() || 0;
-                setWatchedSec(Math.floor(curr));
-                saveCurrentProgress(curr, dur);
-              }
-            }
-          }
-        }
-      });
-    };
-
-    if (window.YT && window.YT.Player) {
-      initPlayer();
-    } else {
-      if (!document.getElementById('youtube-iframe-api')) {
-        const tag = document.createElement('script');
-        tag.id = 'youtube-iframe-api';
-        tag.src = 'https://www.youtube.com/iframe_api';
-        document.body.appendChild(tag);
-      }
-      window.onYouTubeIframeAPIReady = () => {
-        initPlayer();
-      };
+  const saveCurrentProgress = async (currentTime: number, duration: number) => {
+    if (!moduleId || currentTime < 0) return;
+    const sec = Math.floor(currentTime);
+    localStorage.setItem(`video_timestamp_${moduleId}`, String(sec));
+    if (moduleData?.course_id) {
+      localStorage.setItem(`course_last_lesson_${moduleData.course_id}`, moduleId);
     }
+    try {
+      const isDone = duration > 0 && currentTime / duration >= 0.9;
+      await api.courses.updateProgress(
+        moduleId,
+        isDone,
+        sec,
+        Math.floor(duration),
+        moduleData?.course_id,
+        sec
+      );
+    } catch (e) {
+      console.warn("Failed to auto-save video progress:", e);
+    }
+  };
+
+  // Persist video progress cleanly on lifecycle unmount/unload
+  useEffect(() => {
+    if (!moduleData) return;
 
     const handleBeforeUnload = () => {
-      if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
+      if (playerRef.current && typeof playerRef.current.getCurrentTime === "function") {
         const curr = playerRef.current.getCurrentTime() || 0;
         const dur = playerRef.current.getDuration() || 0;
         if (curr > 0) {
@@ -161,17 +110,75 @@ export function VideoLearning() {
       }
     };
 
-    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener("beforeunload", handleBeforeUnload);
 
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      window.removeEventListener('beforeunload', handleBeforeUnload);
-      if (playerRef.current && typeof playerRef.current.destroy === 'function') {
-        playerRef.current.destroy();
-        playerRef.current = null;
+      studyTracker.setVideoPlaying(false);
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      if (playerRef.current && typeof playerRef.current.getCurrentTime === "function") {
+        const curr = playerRef.current.getCurrentTime() || 0;
+        const dur = playerRef.current.getDuration() || 0;
+        if (curr > 0) {
+          saveCurrentProgress(curr, dur);
+        }
       }
     };
   }, [moduleData, moduleId]);
+
+  const handleVideoPlayerReady = (player: any) => {
+    playerRef.current = player;
+    const localPos = moduleData ? localStorage.getItem(`video_timestamp_${moduleData.id}`) : null;
+    const startSec = Math.max(
+      Number(localPos) || 0,
+      Number(moduleData?.lastPosition) || 0,
+      Number(moduleData?.watchedDuration) || 0
+    );
+    if (startSec > 2) {
+      player.seekTo?.(startSec, true);
+      setInitialSeekDone(true);
+      setShowResumeBadge(true);
+    }
+  };
+
+  const handleVideoPlayerStateChange = (state: number, player: any) => {
+    playerRef.current = player;
+    if (state === 1) {
+      studyTracker.setVideoPlaying(true, {
+        courseId: moduleData?.course_id || null,
+        lessonId: moduleId || null,
+      });
+      let prevTime = typeof player?.getCurrentTime === "function" ? player.getCurrentTime() || 0 : 0;
+      if (intervalRef.current) clearInterval(intervalRef.current);
+      intervalRef.current = setInterval(() => {
+        if (playerRef.current && typeof playerRef.current.getCurrentTime === "function") {
+          const curr = playerRef.current.getCurrentTime() || 0;
+          const dur = playerRef.current.getDuration() || 0;
+          if (Math.abs(curr - prevTime) > 4.5) {
+            studyTracker.notifyVideoSeek();
+          }
+          prevTime = curr;
+          setWatchedSec(Math.floor(curr));
+          saveCurrentProgress(curr, dur);
+        }
+      }, 3000);
+    } else {
+      studyTracker.setVideoPlaying(false);
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+      if (player && typeof player.getCurrentTime === "function") {
+        const curr = player.getCurrentTime() || 0;
+        const dur = player.getDuration() || 0;
+        setWatchedSec(Math.floor(curr));
+        saveCurrentProgress(curr, dur);
+      }
+    }
+  };
 
   if (isLoading) {
     return (
@@ -294,9 +301,16 @@ export function VideoLearning() {
         {/* Left Side - Video Player & Meta */}
         <div className="lg:col-span-2 space-y-6">
           <Card className="border-border/50 bg-black overflow-hidden rounded-3xl shadow-2xl relative">
-            <div className="aspect-video w-full">
-              <div ref={iframeContainerRef} className="w-full h-full" />
-            </div>
+            <YouTubeCoursePlayer
+              videoId={extractVideoId(moduleData.video_url) || ""}
+              title={moduleData.title}
+              startSeconds={watchedSec}
+              onPlayerReady={handleVideoPlayerReady}
+              onPlayerStateChange={handleVideoPlayerStateChange}
+              onPlayerInstance={(p) => {
+                playerRef.current = p;
+              }}
+            />
             <div className="bg-black/80 px-4 py-3 text-[10px] text-white/50 flex justify-between items-center border-t border-white/5">
               <div className="flex items-center gap-4">
                 <span>Tutorial by freeCodeCamp.org / Educational Partners</span>

@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "build": "vite build",
-    "dev": "concurrently \"vite\" \"npm run server\"",
+    "build": "node scripts/update-lan-ip.mjs && vite build",
+    "dev": "node scripts/update-lan-ip.mjs && concurrently \"vite\" \"npm run server\"",
     "dev:client": "vite",
     "server": "cd server && npm run dev",
     "dev:all": "concurrently \"npm run dev:client\" \"npm run server\"",
@@ -15,9 +15,11 @@
     "test:appium": "cd appium-tests && node tests/appium-app-tests.js",
     "report:vulnerability": "node scripts/generate-vulnerability-testcases.js",
     "android:open": "npx cap open android",
-    "android:sync": "npx cap sync android",
+    "android:sync": "node scripts/update-lan-ip.mjs && npx cap sync android",
     "release:android": "npm run build && npx cap sync android",
-    "dev:android": "npx cap run android -l --external"
+    "dev:android": "npx cap run android -l --external",
+    "lint": "eslint src --ext .ts,.tsx",
+    "lint:fix": "eslint src --ext .ts,.tsx --fix"
   },
   "dependencies": {
     "@capacitor-community/speech-recognition": "^7.0.1",
@@ -77,23 +79,34 @@
     "react-dnd-html5-backend": "16.0.1",
     "react-dom": "18.3.1",
     "react-hook-form": "7.55.0",
+    "react-markdown": "^10.1.0",
     "react-popper": "2.3.0",
     "react-resizable-panels": "2.1.7",
     "react-responsive-masonry": "2.7.1",
-    "react-router": "7.13.0",
+    "react-router": "^7.18.2",
     "react-slick": "0.31.0",
     "recharts": "2.15.2",
+    "remark-gfm": "^4.0.1",
     "sonner": "2.0.3",
     "tailwind-merge": "3.2.0",
     "tw-animate-css": "1.3.8",
     "vaul": "1.1.2"
   },
   "devDependencies": {
+    "@csstools/postcss-cascade-layers": "^6.0.2",
+    "@csstools/postcss-is-pseudo-class": "^6.0.3",
     "@tailwindcss/vite": "4.1.12",
+    "@typescript-eslint/eslint-plugin": "^8.68.0",
+    "@typescript-eslint/parser": "^8.68.0",
     "@vitejs/plugin-react": "4.7.0",
     "concurrently": "^8.2.2",
+    "eslint": "^10.9.1",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.4",
+    "postcss": "^8.5.34",
+    "postcss-logical": "^9.0.2",
     "tailwindcss": "4.1.12",
-    "vite": "6.3.5",
+    "vite": "^6.4.3",
     "xlsx": "^0.18.5"
   },
   "peerDependencies": {
@@ -110,7 +123,7 @@
   },
   "pnpm": {
     "overrides": {
-      "vite": "6.3.5"
+      "vite": "6.4.3"
     }
   }
 }

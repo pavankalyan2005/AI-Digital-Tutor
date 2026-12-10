@@ -11,6 +11,7 @@ import { Input } from "../components/ui/input";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { toast } from "sonner";
+import { useSessionTracker } from "../hooks/useSessionTracker";
 
 export interface ProjectSpec {
   overview: string;
@@ -1748,6 +1749,7 @@ generateCoverLetter(
 
 
 export function ProjectShowcase() {
+  useSessionTracker("project");
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -1787,31 +1789,31 @@ export function ProjectShowcase() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-8">
+    <div className="p-3 sm:p-5 lg:p-6 max-w-7xl mx-auto space-y-5 sm:space-y-8">
       {/* Top Banner */}
-      <div className="relative overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-r from-primary/10 via-accent/10 to-background p-8 backdrop-blur-xl">
+      <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl border border-primary/20 bg-gradient-to-r from-primary/10 via-accent/10 to-background p-5 sm:p-6 lg:p-8 backdrop-blur-xl">
         <div className="absolute top-0 right-0 -mr-16 -mt-16 w-64 h-64 bg-primary/20 rounded-full blur-3xl pointer-events-none" />
         
-        <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 sm:gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-semibold">
               <FolderGit2 className="h-3.5 w-3.5" />
               Industry Clean Workspaces
             </div>
-            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-primary via-accent to-secondary bg-clip-text text-transparent">
               Portfolio & Domain Projects
             </h1>
-            <p className="text-sm text-muted-foreground leading-relaxed">
+            <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
               Clean, interactive project workspaces. Open a blank editor canvas in the Compiler, check the project specifications, and build your own project solution from scratch!
             </p>
           </div>
 
-          <div className="flex gap-3">
-            <Card className="px-4 py-3 bg-card/60 border-border/50 backdrop-blur text-center min-w-[110px]">
+          <div className="flex gap-3 w-full md:w-auto">
+            <Card className="px-4 py-3 bg-card/60 border-border/50 backdrop-blur text-center flex-1 md:flex-initial md:min-w-[110px]">
               <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Available</p>
               <p className="text-2xl font-black text-primary">{PROJECTS_DATA.length}</p>
             </Card>
-            <Card className="px-4 py-3 bg-card/60 border-border/50 backdrop-blur text-center min-w-[110px]">
+            <Card className="px-4 py-3 bg-card/60 border-border/50 backdrop-blur text-center flex-1 md:flex-initial md:min-w-[110px]">
               <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Active</p>
               <p className="text-2xl font-black text-emerald-500">{joinedProjects.size}</p>
             </Card>
@@ -1820,7 +1822,7 @@ export function ProjectShowcase() {
       </div>
 
       {/* Filter Bar */}
-      <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4 bg-card/40 p-4 rounded-2xl border border-border/50 backdrop-blur-md">
+      <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-3 sm:gap-4 bg-card/40 p-3 sm:p-4 rounded-2xl border border-border/50 backdrop-blur-md">
         {/* Search */}
         <div className="relative flex-1">
           <Search className="absolute left-3.5 top-3 h-4 w-4 text-muted-foreground" />
@@ -1833,9 +1835,9 @@ export function ProjectShowcase() {
         </div>
 
         {/* Difficulty Filter */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold text-muted-foreground whitespace-nowrap">Difficulty:</span>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {["All", "Easy", "Intermediate", "Hard"].map((diff) => {
               const value = diff === "All" ? "" : diff;
               const isSelected = selectedDifficulty === value;
